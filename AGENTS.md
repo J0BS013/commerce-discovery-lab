@@ -48,3 +48,7 @@ The loopback API and Streamlit demo use the same verified snapshot. Users can co
 ## M5 acceptance
 
 The `evaluate`, `benchmark`, and `analytics-refresh` commands produce dataset-scoped artifacts consumed by the analytical views. Tests verify manual relevance calculations, temporal exclusions, benchmark equivalence, event deduplication, UTC dimensions, and reconciliation of query, impression, and purchase counts. Keep synthetic activity, demo activity, and offline scores separate. Report benchmark timings and evaluation results from saved runs.
+
+## M6 acceptance
+
+Keep the extensions opt-in and retain the M5 baselines. Each extension records its hypothesis, baseline, measurement and verification in an ADR. Keep simulated experiment assignments and outcomes separate from demo activity. Run the complete Python suite with `uv run --locked --group dbt pytest -q` to include dbt reconciliation. Validate the Compose stack on loopback using an isolated project for tests. Public deployment requires a separate user request.

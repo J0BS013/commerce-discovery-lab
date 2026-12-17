@@ -65,6 +65,43 @@ The table reports warm p95 latency on the local Windows host with Python 3.11.18
 
 The heap used about 1 KiB of peak Python allocation in its untimed pass while the full sort used about 908 KiB. These measurements describe allocations during requests with prebuilt inputs. The synthetic catalog repeats a small set of product types, simulated exposures favor some items, and the test templates recur across time windows. See the [evaluation protocol](docs/evaluation_protocol.md) and [warehouse model](docs/analytics.md) for denominators and limitations.
 
+## Optional M6 extensions
+
+The local A/B simulator writes assignment, exposure, outcome, and analysis artifacts under the dataset's `experiment/` directory. The opt-in search evaluation writes paired baseline and experimental results to `search-extensions/`.
+
+```sh
+uv run --locked commerce-lab experiment --profile demo
+uv run --locked commerce-lab evaluate-extensions --profile demo --split test
+uv run --locked commerce-lab search "wireles hedfones" --profile tiny --strategy fuzzy_v1
+uv run --locked commerce-lab search "wireless" --profile tiny --strategy personalized_v1 --synthetic-user-id u_0000000
+```
+
+The seed-42 `demo` A/B measured 12.07% conversion in control and 12.25% in treatment, a simulated difference of +0.17 percentage points with a 95% interval spanning zero. The typo slice improved from 0.500 to 0.812 NDCG@10 with fuzzy rewriting, while category affinity tied hybrid at 0.897 among cases with purchase history. The search report also shows unjudged results introduced by fuzzy rewrites. [Experiment protocol](docs/decisions/0003-simulated-experiment.md) · [Fuzzy decision](docs/decisions/0004-opt-in-fuzzy-search.md) · [Personalization decision](docs/decisions/0005-opt-in-category-affinity.md)
+
+Set `COMMERCE_DIAGNOSTICS=1` before starting Uvicorn to enable the local `/v1/diagnostics` endpoint. Repeat the middleware comparison with `uv run --locked python scripts/benchmark_diagnostics.py`. [Diagnostics decision](docs/decisions/0006-local-request-diagnostics.md)
+
+For dbt, first refresh a warehouse and set `COMMERCE_DBT_WAREHOUSE` to its absolute path. The optional dependency group attaches that warehouse read-only. For example, from PowerShell after refreshing the default `tiny` profile:
+
+```powershell
+$warehouse = uv run --locked commerce-lab analytics-refresh --profile tiny
+$env:COMMERCE_DBT_WAREHOUSE = (Resolve-Path -LiteralPath $warehouse).Path
+uv run --locked --group dbt dbt build --project-dir analytics/dbt --profiles-dir analytics/dbt
+```
+
+Use the actual path printed by `analytics-refresh` for other profiles or seeds. Set `COMMERCE_DBT_OUTPUT` to persist the dbt output in a separate database. [dbt decision](docs/decisions/0007-dbt-reconciliation.md)
+
+To run the stack in local containers:
+
+```sh
+docker compose config --quiet
+docker compose build api
+docker compose up -d --no-build --wait
+docker compose run --rm --no-deps lab commerce-lab analytics-refresh --profile tiny
+docker compose down
+```
+
+Open [the local dashboard](http://127.0.0.1:8501). Change the host ports with `COMMERCE_API_PORT` and `COMMERCE_UI_PORT`. The containers preserve their local data and artifacts in named volumes. [Compose decision](docs/decisions/0008-local-compose.md)
+
 ## Generate and search a snapshot
 
 ```sh

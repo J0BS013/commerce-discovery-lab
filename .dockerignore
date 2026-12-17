@@ -1,0 +1,12 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!src/**
+!dashboard/
+!dashboard/**
+!.streamlit/
+!.streamlit/config.toml
+**/__pycache__

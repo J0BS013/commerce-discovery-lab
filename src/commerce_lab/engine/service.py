@@ -14,7 +14,7 @@ from commerce_lab.engine.search import (
 from commerce_lab.structures.lru import LRUCache
 
 _NO_FILTERS = SearchFilters()
-_CacheKey = tuple[str, str, SearchFilters, int, str]
+_CacheKey = tuple[str, str, SearchFilters, int, str, str | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +22,7 @@ class SearchIndex:
     version: str
     engine: SearchEngine
     autocomplete: Autocomplete
+    dataset_version: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,17 +52,21 @@ class SearchService:
         *,
         limit: int = 10,
         strategy: SearchStrategy = LEXICAL_STRATEGY_ID,
+        synthetic_user_id: str | None = None,
     ) -> VersionedRanking:
         with self._lock:
             index = self._index
         normalized = index.engine.normalize_query(query)
-        key = (index.version, normalized, filters, limit, strategy)
+        identity = synthetic_user_id if strategy == "personalized_v1" else None
+        key = (index.version, normalized, filters, limit, strategy, identity)
         with self._lock:
             if self._index is index:
                 cached = self._cache.get(key)
                 if cached is not None:
                     return VersionedRanking(index.version, cached)
-        result = index.engine.rank(query, filters, limit=limit, strategy=strategy)
+        result = index.engine.rank(
+            query, filters, limit=limit, strategy=strategy, synthetic_user_id=identity
+        )
         with self._lock:
             if self._index is index:
                 self._cache.put(key, result)

@@ -1,6 +1,7 @@
 """Local discovery API, with typed routes and single-snapshot readiness."""
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager
 from datetime import UTC, datetime
@@ -21,6 +22,7 @@ from fastapi import (
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from filelock import Timeout
+from starlette.middleware.base import RequestResponseEndpoint
 
 from commerce_lab.api.dependencies import (
     Runtime,
@@ -29,6 +31,7 @@ from commerce_lab.api.dependencies import (
     require_runtime,
     runtime_or_none,
 )
+from commerce_lab.api.diagnostics import RequestDiagnostics, RequestMeasurement
 from commerce_lab.api.schemas import (
     AutocompleteResponse,
     ConfigResponse,
@@ -313,6 +316,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application = FastAPI(title="Commerce Discovery Lab", lifespan=lifespan)
     application.include_router(api)
+    enabled = (
+        settings.diagnostics
+        if settings is not None
+        else os.getenv("COMMERCE_DIAGNOSTICS") == "1"
+    )
+    if enabled:
+        _enable_diagnostics(application)
 
     @application.get("/health", responses={503: {"model": HealthResponse}})
     def health(request: Request, response: Response) -> HealthResponse:
@@ -346,6 +356,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     return application
+
+
+def _enable_diagnostics(application: FastAPI) -> None:
+    collector = RequestDiagnostics()
+
+    @application.middleware("http")
+    async def measure(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        start = perf_counter_ns()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            route = getattr(request.scope.get("route"), "path", "(unmatched)")
+            if route != "/v1/diagnostics":
+                collector.record(
+                    request.method,
+                    route,
+                    status,
+                    (perf_counter_ns() - start) / 1_000_000,
+                )
+
+    @application.get("/v1/diagnostics")
+    def diagnostics() -> tuple[RequestMeasurement, ...]:
+        return collector.snapshot()
 
 
 app = create_app()

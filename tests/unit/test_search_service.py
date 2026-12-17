@@ -75,11 +75,22 @@ def test_inflight_old_index_does_not_overwrite_new_cache(
     original_rank = first.engine.rank
 
     def paused_rank(
-        query: str, filters: SearchFilters, *, limit: int, strategy: SearchStrategy
+        query: str,
+        filters: SearchFilters,
+        *,
+        limit: int,
+        strategy: SearchStrategy,
+        synthetic_user_id: str | None,
     ) -> RankedResult:
         started.set()
         assert resume.wait(timeout=5)
-        return original_rank(query, filters, limit=limit, strategy=strategy)
+        return original_rank(
+            query,
+            filters,
+            limit=limit,
+            strategy=strategy,
+            synthetic_user_id=synthetic_user_id,
+        )
 
     monkeypatch.setattr(first.engine, "rank", paused_rank)
     with ThreadPoolExecutor(max_workers=1) as executor:

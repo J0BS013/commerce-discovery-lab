@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from commerce_lab.engine.recommendations import RecommendationStrategy
-from commerce_lab.engine.search import EmptyReason, SearchStrategy
+from commerce_lab.engine.search import EmptyReason, StandardSearchStrategy
 
 Identifier = Annotated[
     str, Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
@@ -24,7 +24,7 @@ EventType = Literal[
 
 class SearchParams(BaseModel):
     q: str = Field(max_length=200)
-    strategy: SearchStrategy = "lexical_v1"
+    strategy: StandardSearchStrategy = "lexical_v1"
     limit: int = Field(default=10, ge=1, le=100)
     category: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field(
         default_factory=list, max_length=20
@@ -62,7 +62,7 @@ class SearchHit(BaseModel):
 class SearchResponse(BaseModel):
     query_id: str
     query: str
-    strategy: SearchStrategy
+    strategy: StandardSearchStrategy
     index_version: str
     latency_ms: float
     total_candidates: int
@@ -104,7 +104,7 @@ class HealthResponse(BaseModel):
 
 
 class ConfigResponse(BaseModel):
-    search_strategies: tuple[SearchStrategy, ...]
+    search_strategies: tuple[StandardSearchStrategy, ...]
     recommendation_strategies: tuple[RecommendationStrategy, ...]
     index_version: str
     dataset_version: str

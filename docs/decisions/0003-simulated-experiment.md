@@ -1,0 +1,13 @@
+# ADR 0003 — User-randomized lexical versus hybrid simulation
+
+**Status** Accepted for local M6 use
+
+**Hypothesis and baseline.** The existing hybrid strategy could change synthetic user purchase incidence relative to lexical BM25. The primary outcome is at least one purchase per assigned user during a fixed seven-day window. Secondary outcomes are any click and any zero-result query per assigned user. Guardrails are any abandonment per assigned user and measured p95 ranking latency per exposure.
+
+**Design.** Assign each synthetic user once with a SHA-256 hash of the user ID, experiment ID, and salt. The first bit implements equal allocation. Anonymous users are excluded before assignment. The simulation retains assigned users who never search in each intent-to-treat denominator. Per-user seeded draws determine activity, intent, abandonment, clicks, and purchases independently of assignment. Click propensity depends on position and independent catalog judgments. Purchase propensity depends on the clicked item's independent judgment, price, and the user's synthetic segment. Ranking scores only determine the displayed order.
+
+**Analysis.** The planning baseline is 8% user conversion and a two-sided 2 percentage point minimum detectable effect, with 5% alpha and 80% power. The equal-arm normal approximation gives 3,213 users per arm. The report uses a two-sided 95% Newcombe interval from independent Wilson intervals and reports relative lift only when control conversion is positive. A 50/50 Pearson sample-ratio check uses a 1% flag threshold. The fixed window has no significance-based stopping. Assignments, exposures, and outcomes use separate JSONL records kept outside the demo event log. [Wilson interval reference](https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/propconf.htm) · [Difference of proportions reference](https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/diffprop.htm)
+
+**Measurement.** On `demo`, lexical recorded 301 purchases among 2,493 assigned users and hybrid recorded 307 among 2,507. The difference was +0.17 percentage points, with a 95% interval from −1.64 to +1.99 points. The allocation check did not flag a mismatch (p = 0.843). Neither arm reached the planned sample. These are simulated outcomes, with no claim about conversion in production. The report includes exposure integrity, abandonment, click, zero-result, and measured latency summaries. Treat comparisons beyond the specified primary outcome as descriptive.
+
+**Verification.** Tests cover stable user-level assignment, zero denominators, the planning formula, allocation imbalance, and the real `tiny` artifact relationships including users assigned without exposure.

@@ -1,0 +1,30 @@
+version: 2
+models:
+  - name: search_queries
+    columns:
+      - name: query_key
+        data_tests: [unique, not_null]
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [synthetic, demo]
+  - name: search_impressions
+    columns:
+      - name: impression_key
+        data_tests: [unique, not_null]
+      - name: query_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('search_queries')
+                field: query_key
+      - name: product_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('local_m5', 'dim_product')
+                field: product_id

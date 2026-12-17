@@ -1,0 +1,11 @@
+name: commerce_lab
+version: 1.0.0
+config-version: 2
+flags:
+  send_anonymous_usage_stats: false
+profile: commerce_lab
+model-paths: [models]
+test-paths: [tests]
+models:
+  commerce_lab:
+    +materialized: view

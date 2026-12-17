@@ -1,0 +1,13 @@
+version: 2
+sources:
+  - name: local_m5
+    database: warehouse
+    schema: main
+    tables:
+      - name: fct_search_query
+      - name: fct_search_impression
+      - name: mart_search_daily
+      - name: dim_product
+        columns:
+          - name: product_id
+            data_tests: [unique, not_null]

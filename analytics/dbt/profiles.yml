@@ -1,0 +1,14 @@
+commerce_lab:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('COMMERCE_DBT_OUTPUT', ':memory:') }}"
+      schema: main
+      threads: 2
+      settings:
+        TimeZone: UTC
+      attach:
+        - path: "{{ env_var('COMMERCE_DBT_WAREHOUSE') }}"
+          alias: warehouse
+          read_only: true

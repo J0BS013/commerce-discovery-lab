@@ -19,10 +19,13 @@ from commerce_lab.data.profiles import PROFILES
 from commerce_lab.data.repository import load_recommendation_engine, load_search_index
 from commerce_lab.engine.filters import SearchFilters
 from commerce_lab.engine.recommendations import UnknownProductError
+from commerce_lab.engine.search import EXPERIMENTAL_SEARCH_STRATEGIES, SEARCH_STRATEGIES
 from commerce_lab.engine.service import SearchService
 from commerce_lab.evaluation.artifacts import DEFAULT_ARTIFACT_ROOT
 from commerce_lab.evaluation.benchmark import benchmark
+from commerce_lab.evaluation.experiment import simulate_experiment
 from commerce_lab.evaluation.run import evaluate
+from commerce_lab.evaluation.search_extensions import evaluate_search_extensions
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -42,12 +45,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("evaluate", "Evaluate offline ranking quality"),
         ("benchmark", "Measure algorithm performance"),
         ("analytics-refresh", "Refresh local analytical models"),
+        ("experiment", "Simulate a user-randomized lexical versus hybrid experiment"),
+        ("evaluate-extensions", "Compare opt-in search strategies on a holdout"),
     ):
         command = commands.add_parser(name, help=description, description=description)
         command.add_argument("--profile", choices=tuple(PROFILES), default="demo")
         command.add_argument("--seed", type=int, default=42)
         command.add_argument("--data-root", type=Path, default=DEFAULT_DATA_ROOT)
-        if name in ("evaluate", "benchmark", "analytics-refresh"):
+        if name in (
+            "evaluate",
+            "benchmark",
+            "analytics-refresh",
+            "experiment",
+            "evaluate-extensions",
+        ):
             command.add_argument(
                 "--artifact-root", type=Path, default=DEFAULT_ARTIFACT_ROOT
             )
@@ -65,6 +76,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 default="cooccurrence_v1",
             )
         if name == "search":
+            command.add_argument(
+                "--strategy",
+                choices=(*SEARCH_STRATEGIES, *EXPERIMENTAL_SEARCH_STRATEGIES),
+                default="lexical_v1",
+            )
+            command.add_argument("--synthetic-user-id")
             command.add_argument("--category", action="append", default=[])
             command.add_argument("--min-price-cents", type=int)
             command.add_argument("--max-price-cents", type=int)
@@ -80,6 +97,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             command.add_argument("--k", type=int, default=10)
         if name == "analytics-refresh":
             command.add_argument("--event-log", type=Path, action="append")
+        if name == "experiment":
+            command.add_argument("--experiment-id", default="lexical-hybrid-v1")
+            command.add_argument("--salt", default="commerce-lab-public-simulation")
+        if name == "evaluate-extensions":
+            command.add_argument(
+                "--split", choices=("validation", "test"), default="test"
+            )
+            command.add_argument("--per-template", type=int, default=20)
+            command.add_argument("--k", type=int, default=10)
 
     args = parser.parse_args(argv)
     if args.command is None:
@@ -90,7 +116,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             directory = generate_snapshot(args.profile, args.seed, args.data_root)
             print(f"Synthetic snapshot: {directory}")
             return 0
-        if args.command in ("evaluate", "benchmark", "analytics-refresh"):
+        if args.command in (
+            "evaluate",
+            "benchmark",
+            "analytics-refresh",
+            "experiment",
+            "evaluate-extensions",
+        ):
             directory = resolve_snapshot_path(args.data_root, args.profile, args.seed)
             if args.command == "evaluate":
                 run = evaluate(
@@ -111,6 +143,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                     repeats=args.repeats,
                     k=args.k,
                 )
+            elif args.command == "experiment":
+                run = simulate_experiment(
+                    directory,
+                    args.profile,
+                    args.seed,
+                    args.artifact_root,
+                    experiment_id=args.experiment_id,
+                    salt=args.salt,
+                )
+            elif args.command == "evaluate-extensions":
+                run = evaluate_search_extensions(
+                    directory,
+                    args.profile,
+                    args.seed,
+                    args.artifact_root,
+                    split=args.split,
+                    per_template=args.per_template,
+                    k=args.k,
+                )
             else:
                 logs = args.event_log or [args.artifact_root / "demo" / "events.jsonl"]
                 run = refresh_analytics(
@@ -129,7 +180,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
                 print(json.dumps(asdict(recommendations), allow_nan=False))
                 return 0
-            index = load_search_index(directory, args.profile, args.seed)
+            index = load_search_index(
+                directory,
+                args.profile,
+                args.seed,
+                include_affinity=args.command == "search"
+                and args.strategy == "personalized_v1",
+            )
             if args.command == "build-index":
                 engine = index.engine
                 print(
@@ -150,7 +207,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_price_cents=args.max_price_cents,
                 in_stock=args.in_stock,
             )
-            result = service.rank(args.text, filters, limit=args.limit)
+            if args.synthetic_user_id and args.strategy != "personalized_v1":
+                parser.error("--synthetic-user-id requires --strategy personalized_v1")
+            result = service.rank(
+                args.text,
+                filters,
+                limit=args.limit,
+                strategy=args.strategy,
+                synthetic_user_id=args.synthetic_user_id,
+            )
             print(json.dumps(asdict(result), allow_nan=False))
             return 0
     except UnknownProductError as error:

@@ -1,0 +1,56 @@
+x-lab-image: &lab-image
+  build: .
+  image: commerce-discovery-lab:local
+
+services:
+  snapshot:
+    <<: *lab-image
+    command: [commerce-lab, generate, --profile, tiny, --seed, "42"]
+    volumes:
+      - data:/app/data
+
+  api:
+    <<: *lab-image
+    command: [uvicorn, commerce_lab.api.app:app, --host, 0.0.0.0, --port, "8000", --no-access-log]
+    depends_on:
+      snapshot:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${COMMERCE_API_PORT:-8000}:8000"
+    volumes:
+      - data:/app/data:ro
+      - artifacts:/app/artifacts
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  dashboard:
+    <<: *lab-image
+    command: [streamlit, run, dashboard/app.py, --server.address, 0.0.0.0, --server.headless, "true"]
+    environment:
+      COMMERCE_API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${COMMERCE_UI_PORT:-8501}:8501"
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - artifacts:/app/artifacts:ro
+
+  lab:
+    <<: *lab-image
+    profiles: [tools]
+    volumes:
+      - data:/app/data
+      - artifacts:/app/artifacts
+
+volumes:
+  data:
+  artifacts:

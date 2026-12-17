@@ -13,3 +13,6 @@ __pycache__/
 /.env.*
 /data/
 /artifacts/
+/analytics/dbt/target/
+/analytics/dbt/logs/
+/logs/

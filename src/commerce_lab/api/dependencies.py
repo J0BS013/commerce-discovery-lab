@@ -33,6 +33,7 @@ class Settings:
     event_log: Path = Path("artifacts/demo/events.jsonl")
     max_products: int = 100_000
     max_snapshot_bytes: int = 256 * 1024 * 1024
+    diagnostics: bool = False
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -47,6 +48,7 @@ class Settings:
             max_snapshot_bytes=int(
                 os.getenv("COMMERCE_MAX_SNAPSHOT_BYTES", "268435456")
             ),
+            diagnostics=os.getenv("COMMERCE_DIAGNOSTICS") == "1",
         )
 
 
