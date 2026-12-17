@@ -28,9 +28,18 @@ Start the demo in a second terminal from the same directory.
 uv run --locked streamlit run dashboard/app.py --server.address 127.0.0.1
 ```
 
-Open [the demo](http://127.0.0.1:8501). In Search Playground, enter `wire` and press Enter to see completions. Enable **Compare lexical and hybrid**, choose a completion, and open a result with **View product**. Related products show their training-order count and indicate category fallback when used.
+Open [the demo](http://127.0.0.1:8501). In Search Playground, select an example above the search field or enter `wire` and press Enter to see completions. Enable **Compare lexical and hybrid**, run a search, and open a result with **View product**. Related products show their training-order count and indicate category fallback when used.
 
 [Search Playground screenshot](docs/screenshots/search-playground.png) · [Product and recommendations screenshot](docs/screenshots/product-recommendations.png)
+
+<details>
+<summary>Catalog banner image provenance</summary>
+
+The [illustrative catalog photograph](dashboard/static/catalog-still-life.png) was generated with the built-in ImageGen tool.
+
+> Use case: product-mockup. Asset type: photographic accent in the right half of a search-lab hero. Wide 3:2 premium editorial still life for a fictional e-commerce catalog. Three different unbranded products: matte black wireless over-ear headphones in front-left, a muted lavender travel coffee tumbler in front-center, and a compact indigo ripstop hiking daypack behind them at right. Clean seamless midnight-indigo studio backdrop and floor, a subtle periwinkle directional highlight, restrained contrast and realistic shadows. Objects arranged tightly as a cohesive group with breathing room around the exterior, strongest visual interest at center-right, camera at product height, natural detailed textures. Dark edges suitable for blending into a dark website. No text, logos, people, or watermarks.
+
+</details>
 
 The dashboard reads the active snapshot from the API. [API readiness](http://127.0.0.1:8000/health) reports its dataset and index versions, and [OpenAPI docs](http://127.0.0.1:8000/docs) provide interactive requests. The demo appends exposures and actions to `artifacts/demo/events.jsonl`. See the [local API and event log decision](docs/decisions/0002-local-api-and-demo-events.md) for environment variables and log contracts.
 

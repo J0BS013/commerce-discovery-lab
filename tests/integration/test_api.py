@@ -300,6 +300,17 @@ def test_dashboard_comparison_and_linked_clicks(
         demo_path = Path(__file__).resolve().parents[2] / "dashboard/app.py"
         demo = AppTest.from_file(demo_path, default_timeout=20).run()
         assert not demo.exception
+        for term in (
+            "wireless headphones",
+            "USB-C hub",
+            "coffee grinder",
+            "trail backpack",
+        ):
+            assert demo.button(key=f"example_{term}").label
+        demo.button(key="example_trail backpack").click().run()
+        assert demo.text_input(key="query").value == "trail backpack"
+        [example_result] = demo.session_state.search_results
+        assert any("Trail Backpack" in hit.title for hit in example_result.results)
         demo.text_input(key="query").input("wire").run()
         assert any(button.label == "wireless headphones" for button in demo.button)
         demo.checkbox[0].check().run()

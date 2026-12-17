@@ -2,6 +2,7 @@
 
 import os
 from datetime import UTC, datetime
+from html import escape
 from pathlib import Path
 from typing import TypeVar
 from uuid import uuid4
@@ -26,6 +27,12 @@ from commerce_lab.api.schemas import (
 
 Model = TypeVar("Model", bound=BaseModel)
 API_URL = os.getenv("COMMERCE_API_URL", "http://127.0.0.1:8000").rstrip("/")
+EXAMPLE_SEARCHES = (
+    ("Wireless headphones", "wireless headphones"),
+    ("USB-C hub", "USB-C hub"),
+    ("Coffee grinder", "coffee grinder"),
+    ("Trail backpack", "trail backpack"),
+)
 SEARCH_LABELS = {
     "lexical_v1": "Lexical · BM25",
     "hybrid_v1": "Hybrid · BM25 + popularity",
@@ -122,17 +129,18 @@ def result_list(result: SearchResponse) -> None:
             + " to zero."
         )
     for hit in result.results:
-        with st.container(border=True):
-            st.write(f"**{hit.rank}. {hit.title}**")
-            st.caption(
-                f"{hit.category.title()} · ${hit.price_cents / 100:,.2f} · "
-                + ("In stock" if hit.in_stock else "Out of stock")
-            )
+        with st.container(key=f"search_hit_{result.query_id}_{hit.product_id}"):
             components = " · ".join(
                 f"{name.replace('_norm', '').upper()} {score:.3f}"
                 for name, score in hit.score_breakdown.items()
             )
-            st.caption(f"Score {hit.score:.3f} · {components}")
+            stock = "In stock" if hit.in_stock else "Out of stock"
+            st.html(
+                f'<div class="lab-hit__top"><span class="lab-hit__title">{hit.rank}. '
+                f'{escape(hit.title)}</span><span class="lab-hit__price">${hit.price_cents / 100:,.2f}</span></div>'
+                f'<p class="lab-hit__meta">{escape(hit.category.title())} · {stock}</p>'
+                f'<p class="lab-hit__score">Score {hit.score:.3f} · {escape(components)}</p>'
+            )
             st.button(
                 "View product",
                 key=f"open_{result.query_id}_{hit.product_id}",
@@ -143,52 +151,82 @@ def result_list(result: SearchResponse) -> None:
 
 
 def search_page(config: ConfigResponse) -> None:
-    st.header("Search Playground")
-    query = st.text_input(
-        "Search products",
-        placeholder="Try wireless headphones",
-        max_chars=200,
-        key="query",
+    st.html(
+        """
+        <section class="catalog-hero" aria-labelledby="catalog-heading">
+          <img src="app/static/catalog-still-life.png" alt="" fetchpriority="high">
+          <div class="catalog-hero__copy">
+            <h2 id="catalog-heading">Explore the<br>catalog</h2>
+            <p>Search across electronics, kitchen essentials, and outdoor gear.
+            Compare how lexical and hybrid ranking order the results.</p>
+          </div>
+        </section>
+        """
     )
-    row = st.columns([3, 2])
-    compare = row[1].checkbox("Compare lexical and hybrid")
-    strategy = row[0].selectbox(
-        "Ranking strategy",
-        config.search_strategies,
-        format_func=SEARCH_LABELS.__getitem__,
-        disabled=compare,
-    )
-    with st.expander("Filters"):
-        categories = st.multiselect("Categories", config.categories)
-        minimum, maximum, stock = st.columns(3)
-        min_price = minimum.number_input(
-            "Minimum price (USD)", min_value=0.0, value=None, step=1.0
+    with st.container(key="catalog_controls"):
+        st.html('<p class="catalog-control-label">Try an example</p>')
+        with st.container(key="example_searches", horizontal=True, gap="xsmall"):
+            for label, term in EXAMPLE_SEARCHES:
+                st.button(
+                    label,
+                    key=f"example_{term}",
+                    on_click=apply_suggestion,
+                    args=(term,),
+                )
+        search_input, submit = st.columns([7, 1], vertical_alignment="bottom")
+        query = search_input.text_input(
+            "Search products",
+            placeholder="Search by product, category, or model",
+            max_chars=200,
+            key="query",
         )
-        max_price = maximum.number_input(
-            "Maximum price (USD)", min_value=0.0, value=None, step=1.0
+        search = submit.button(
+            "Search", type="primary", key="run_search", width="stretch"
         )
-        in_stock = stock.checkbox("In stock only")
-    search = st.button("Search", type="primary", key="run_search")
-    if 0 < len(query.strip()) <= 100:
-        try:
-            suggestions = get(
-                AutocompleteResponse, "/v1/autocomplete", {"prefix": query, "limit": 5}
+        if 0 < len(query.strip()) <= 100:
+            try:
+                suggestions = get(
+                    AutocompleteResponse,
+                    "/v1/autocomplete",
+                    {"prefix": query, "limit": 5},
+                )
+                terms = [
+                    item.term for item in suggestions.suggestions if item.term != query
+                ]
+                if terms:
+                    st.caption("Query suggestions")
+                    with st.container(
+                        key="autocomplete_terms", horizontal=True, gap="xsmall"
+                    ):
+                        for term in terms:
+                            st.button(
+                                term,
+                                key=f"suggest_{term}",
+                                on_click=apply_suggestion,
+                                args=(term,),
+                            )
+            except httpx.HTTPError as error:
+                show_error(error)
+        row = st.columns([3, 2], vertical_alignment="bottom")
+        compare = row[1].checkbox("Compare lexical and hybrid")
+        strategy = row[0].selectbox(
+            "Ranking strategy",
+            config.search_strategies,
+            format_func=SEARCH_LABELS.__getitem__,
+            disabled=compare,
+        )
+        with st.expander("Filters"):
+            categories = st.multiselect("Categories", config.categories)
+            minimum, maximum, stock = st.columns(3)
+            min_price = minimum.number_input(
+                "Minimum price (USD)", min_value=0.0, value=None, step=1.0
             )
-            terms = [
-                item.term for item in suggestions.suggestions if item.term != query
-            ]
-            if terms:
-                st.caption("Query suggestions")
-                for term in terms:
-                    st.button(
-                        term,
-                        key=f"suggest_{term}",
-                        on_click=apply_suggestion,
-                        args=(term,),
-                    )
-        except httpx.HTTPError as error:
-            show_error(error)
-    if search or st.session_state.pop("search_now", False):
+            max_price = maximum.number_input(
+                "Maximum price (USD)", min_value=0.0, value=None, step=1.0
+            )
+            in_stock = stock.checkbox("In stock only")
+    search_now = st.session_state.pop("search_now", False)
+    if search or search_now:
         st.session_state.pop("search_results", None)
         params: dict[str, str | int | list[str]] = {
             "q": query,
@@ -213,7 +251,9 @@ def search_page(config: ConfigResponse) -> None:
             show_error(error)
     results: list[SearchResponse] = st.session_state.get("search_results", [])
     if results:
-        st.caption(f"Results for “{results[0].query}”")
+        st.html(
+            f'<p class="catalog-control-label">Results for “{escape(results[0].query)}”</p>'
+        )
         if len(results) == 2:
             for column, result in zip(st.columns(2), results, strict=True):
                 with column:
@@ -232,16 +272,17 @@ def product_page(config: ConfigResponse) -> None:
         return
     try:
         product = get(ProductResponse, f"/v1/products/{product_id}")
-        st.subheader(product.title)
-        st.write(product.description)
-        st.caption(
-            f"{product.brand} · {product.category.title()} · ${product.price_cents / 100:,.2f} · "
-            + ("In stock" if product.in_stock else "Out of stock")
+        attributes = " · ".join(
+            f"{key.title()} {value}" for key, value in product.attributes.items()
         )
-        st.write(
-            " · ".join(
-                f"{key.title()} {value}" for key, value in product.attributes.items()
-            )
+        stock = "In stock" if product.in_stock else "Out of stock"
+        st.html(
+            '<section class="lab-product">'
+            f'<p class="lab-hit__meta">{escape(product.brand)} · {escape(product.category.title())}</p>'
+            f'<div class="lab-product__details"><h3>{escape(product.title)}</h3>'
+            f'<span class="lab-hit__price">${product.price_cents / 100:,.2f}</span></div>'
+            f"<p>{escape(product.description)}</p>"
+            f'<p class="lab-hit__meta">{stock} · {escape(attributes)}</p></section>'
         )
         st.subheader("Related products")
         strategy = st.selectbox(
@@ -269,9 +310,14 @@ def product_page(config: ConfigResponse) -> None:
         if not recommendations.results:
             st.info("No in-stock recommendations are available for this product.")
         for hit in recommendations.results:
-            with st.container(border=True):
-                st.write(f"**{hit.title}** · ${hit.price_cents / 100:,.2f}")
-                st.caption(f"{RATIONALE_LABELS[hit.rationale]} · {hit.score:g}")
+            with st.container(
+                key=f"related_hit_{recommendations.recommendation_id}_{hit.product_id}"
+            ):
+                st.html(
+                    f'<div class="lab-hit__top"><span class="lab-hit__title">{escape(hit.title)}</span>'
+                    f'<span class="lab-hit__price">${hit.price_cents / 100:,.2f}</span></div>'
+                    f'<p class="lab-hit__meta">{escape(RATIONALE_LABELS[hit.rationale])} · {hit.score:g}</p>'
+                )
                 st.button(
                     "View related product",
                     key=f"related_{recommendations.recommendation_id}_{hit.product_id}",
@@ -285,13 +331,14 @@ def product_page(config: ConfigResponse) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="Commerce Discovery Lab", layout="wide")
-    st.title("Commerce Discovery Lab")
+    st.html(Path(__file__).with_name("style.css"))
     if "session_id" not in st.session_state:
         st.session_state.session_id = f"s_{uuid4().hex}"
         st.session_state.pending_clicks = []
     try:
         config = get(ConfigResponse, "/v1/config")
     except httpx.HTTPError:
+        st.title("Commerce Discovery Lab")
         st.error(
             "No snapshot is ready. Generate the tiny profile and start the local API."
         )
@@ -304,9 +351,11 @@ def main() -> None:
         st.session_state.dataset = config.dataset_version
         for key in ("active_product", "search_results", "recommendations"):
             st.session_state.pop(key, None)
-    st.caption(
-        f"Synthetic {config.profile} snapshot · {config.dataset_version[:12]} · "
-        f"Loaded {config.loaded_at.astimezone(UTC):%Y-%m-%d %H:%M:%S} UTC"
+    st.html(
+        '<header class="lab-masthead"><h1>Commerce Discovery Lab</h1>'
+        f'<span class="lab-snapshot">Synthetic {escape(config.profile)} snapshot · '
+        f"{escape(config.dataset_version[:12])} · Loaded "
+        f"{config.loaded_at.astimezone(UTC):%Y-%m-%d %H:%M} UTC</span></header>"
     )
     if st.session_state.pop("click_rejected", False):
         st.warning(
@@ -325,19 +374,20 @@ def main() -> None:
                 except httpx.HTTPStatusError:
                     st.session_state.click_rejected = True
             st.rerun()
-    page = st.radio(
-        "Page",
-        (
-            "Search Playground",
-            "Product & Recommendations",
-            "Ranking Evaluation",
-            "Performance Benchmarks",
-            "Product Analytics",
-        ),
-        horizontal=True,
-        label_visibility="collapsed",
-        key="page",
-    )
+    with st.container(key="lab_navigation"):
+        page = st.radio(
+            "Page",
+            (
+                "Search Playground",
+                "Product & Recommendations",
+                "Ranking Evaluation",
+                "Performance Benchmarks",
+                "Product Analytics",
+            ),
+            horizontal=True,
+            label_visibility="collapsed",
+            key="page",
+        )
     if page == "Search Playground":
         search_page(config)
     elif page == "Product & Recommendations":

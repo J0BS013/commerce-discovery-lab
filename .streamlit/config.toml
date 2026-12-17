@@ -5,10 +5,13 @@ gatherUsageStats = false
 toolbarMode = "minimal"
 showErrorDetails = "none"
 
+[server]
+enableStaticServing = true
+
 [theme]
 base = "light"
-primaryColor = "#126B60"
-backgroundColor = "#FCFBF7"
-secondaryBackgroundColor = "#EDF2ED"
-textColor = "#17332F"
+primaryColor = "#5146D9"
+backgroundColor = "#F5F6FB"
+secondaryBackgroundColor = "#EBEDF7"
+textColor = "#171A34"
 font = "sans serif"
