@@ -1,18 +1,20 @@
 """Command-line entry point for the lab's local workflows."""
 
 import argparse
+import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 from commerce_lab.data.generator import generate_snapshot
 from commerce_lab.data.manifest import (
     DEFAULT_DATA_ROOT,
     snapshot_path,
-    validate_snapshot,
 )
 from commerce_lab.data.profiles import PROFILES
-from commerce_lab.data.repository import read_products
-from commerce_lab.engine.search import SearchEngine
+from commerce_lab.data.repository import load_search_index
+from commerce_lab.engine.filters import SearchFilters
+from commerce_lab.engine.service import SearchService
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -26,15 +28,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     for name, description in (
         ("generate", "Generate a synthetic dataset"),
         ("build-index", "Build the retrieval index"),
+        ("search", "Rank products by BM25"),
+        ("autocomplete", "Suggest catalog terms and training queries"),
         ("evaluate", "Evaluate offline ranking quality"),
         ("benchmark", "Measure algorithm performance"),
         ("analytics-refresh", "Refresh local analytical models"),
     ):
         command = commands.add_parser(name, help=description, description=description)
         command.add_argument("--profile", choices=tuple(PROFILES), default="demo")
-        if name in ("generate", "build-index"):
+        if name in ("generate", "build-index", "search", "autocomplete"):
             command.add_argument("--seed", type=int, default=42)
             command.add_argument("--data-root", type=Path, default=DEFAULT_DATA_ROOT)
+        if name in ("search", "autocomplete"):
+            command.add_argument(
+                "text", metavar="QUERY" if name == "search" else "PREFIX"
+            )
+            command.add_argument("--limit", type=int, default=10)
+        if name == "search":
+            command.add_argument("--category", action="append", default=[])
+            command.add_argument("--min-price-cents", type=int)
+            command.add_argument("--max-price-cents", type=int)
+            command.add_argument("--in-stock", action=argparse.BooleanOptionalAction)
         if name == "evaluate":
             command.add_argument(
                 "--split", choices=("validation", "test"), default="test"
@@ -49,19 +63,36 @@ def main(argv: Sequence[str] | None = None) -> int:
             directory = generate_snapshot(args.profile, args.seed, args.data_root)
             print(f"Synthetic snapshot: {directory}")
             return 0
-        if args.command == "build-index":
+        if args.command in ("build-index", "search", "autocomplete"):
             directory = snapshot_path(args.data_root, args.profile, args.seed)
             if not directory.is_dir():
                 parser.error(
                     f"Snapshot missing at {directory}. Run generate with the same options."
                 )
-            manifest = validate_snapshot(directory, args.profile, args.seed)
-            engine = SearchEngine(read_products(directory))
-            print(
-                f"Built in-memory index: {engine.product_count} products, {engine.term_count} terms "
-                f"(dataset {manifest['dataset_version']})"
+            index = load_search_index(directory, args.profile, args.seed)
+            if args.command == "build-index":
+                engine = index.engine
+                print(
+                    f"Built in-memory index: {engine.product_count} products, {engine.term_count} terms "
+                    f"({index.version})"
+                )
+                return 0
+            service = SearchService(index)
+            if args.command == "autocomplete":
+                suggestions = service.suggest(args.text, args.limit)
+                print(
+                    json.dumps({"suggestions": [asdict(item) for item in suggestions]})
+                )
+                return 0
+            filters = SearchFilters(
+                categories=frozenset(args.category),
+                min_price_cents=args.min_price_cents,
+                max_price_cents=args.max_price_cents,
+                in_stock=args.in_stock,
             )
+            result = service.rank(args.text, filters, limit=args.limit)
+            print(json.dumps(asdict(result), allow_nan=False))
             return 0
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    parser.error(f"'{args.command}' is not implemented in Milestone M1")
+    parser.error(f"'{args.command}' is not implemented in Milestone M2")

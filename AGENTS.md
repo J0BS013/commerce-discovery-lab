@@ -32,3 +32,7 @@ The README supports a clean local install. The package and console entry point w
 ## M1 acceptance
 
 The installed CLI generates a `tiny` snapshot and builds an index from its verified files. The same seed and locked environment reproduce the snapshot. Tests cover foreign keys, event order, temporal boundaries, stock and price filters, Unicode and empty queries, unique IDs, and equality between naive and indexed retrieval.
+
+## M2 acceptance
+
+The installed CLI ranks products and suggests terms from a verified `tiny` snapshot. BM25 scores match a hand-calculated fixture and remain finite. The bounded heap matches full sorting, including ties and limits of zero or above the input size. Autocomplete uses catalog terms and only training queries. Cache tests cover recency, eviction, index replacement, and requests that overlap a replacement.

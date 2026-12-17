@@ -1,3 +1,5 @@
+import json
+import math
 import shutil
 import subprocess
 import sysconfig
@@ -50,3 +52,40 @@ def test_installed_cli_smoke_with_tiny_profile(tmp_path: Path) -> None:
     )
     assert "100 products" in built.stdout
     assert str(manifest["dataset_version"]) in built.stdout
+
+    search = subprocess.run(
+        [
+            executable,
+            "search",
+            "wireless headphones",
+            "--profile",
+            "tiny",
+            "--in-stock",
+            "--limit",
+            "3",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(search.stdout)
+    assert str(manifest["dataset_version"]) in payload["index_version"]
+    ranking = payload["ranking"]
+    assert ranking["strategy_id"] == "lexical_v1"
+    assert len(ranking["hits"]) == 3 <= ranking["total_candidates"]
+    assert all(math.isfinite(hit["score"]) for hit in ranking["hits"])
+    assert ranking["hits"] == sorted(
+        ranking["hits"], key=lambda hit: (-hit["score"], hit["item_id"])
+    )
+
+    complete = subprocess.run(
+        [executable, "autocomplete", "WÍRE", "--profile", "tiny"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    suggestions = json.loads(complete.stdout)["suggestions"]
+    assert any(item["term"] == "wireless headphones" for item in suggestions)
+    assert all(item["term"].startswith("wire") for item in suggestions)
