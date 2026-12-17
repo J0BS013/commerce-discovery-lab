@@ -2,7 +2,7 @@
 
 Commerce Discovery Lab is a portfolio project about how data structures and ranking strategies affect product discovery. The planned lab uses synthetic e-commerce data to compare result relevance, runtime, and product metrics.
 
-Milestone M0 provides the installable package, CLI scaffold, and development checks. The CLI advertises the planned commands and reports that their operations are unavailable. Dataset generation starts in M1.
+Milestone M1 provides reproducible synthetic datasets and two ways to retrieve matching products. Both a catalog scan and an inverted index match any query token, apply the same filters, and return product IDs in ascending order.
 
 ## Local setup
 
@@ -11,8 +11,41 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the 
 ```sh
 uv sync --locked
 uv run --locked commerce-lab --help
-uv run --locked commerce-lab generate --help
 ```
+
+## Generate and inspect a snapshot
+
+```sh
+uv run --locked commerce-lab generate --profile tiny --seed 42
+uv run --locked commerce-lab build-index --profile tiny --seed 42
+```
+
+The commands share a data root, profile, and seed. The default root is `data/` relative to the working directory. These commands write and then verify `data/tiny/seed-42-s1-g1/`. The index is built in memory for the current process. Use `--data-root` on both commands to select a different directory.
+
+| Profile | Products | Synthetic users | Events |
+| --- | ---: | ---: | ---: |
+| `tiny` | 100 | 30 | 1,000 |
+| `demo` | 10,000 | 5,000 | 150,000 |
+| `stress` | 100,000 | 20,000 | 1,000,000 |
+
+To run the two retrieval strategies in Python, open `uv run --locked python` from the repository root.
+
+```python
+from pathlib import Path
+
+from commerce_lab.data.repository import read_products
+from commerce_lab.engine.filters import SearchFilters
+from commerce_lab.engine.search import SearchEngine
+
+engine = SearchEngine(read_products(Path("data/tiny/seed-42-s1-g1")))
+filters = SearchFilters(categories=frozenset({"electronics"}), in_stock=True)
+naive = engine.search("wireless headphones", filters, strategy="naive")
+indexed = engine.search("wireless headphones", filters, strategy="indexed")
+assert naive == indexed
+print(indexed.product_ids)
+```
+
+See the [data dictionary](docs/data_dictionary.md) for the snapshot contents and simulation assumptions, and [algorithms](docs/algorithms.md) for tokenization, filter semantics, and complexity.
 
 Run all development checks with the same commands as CI.
 
@@ -23,7 +56,7 @@ uv run --locked mypy
 uv run --locked pytest -q
 ```
 
-The pytest smoke test runs the installed CLI from outside the repository. It checks that the CLI recognizes the `tiny` profile and exits with an explicit error when asked to generate data in M0.
+The pytest smoke test runs the installed CLI from outside the repository. It generates a `tiny` snapshot, verifies the snapshot, and builds its index. The integration suite also checks byte-for-byte reproducibility, relational integrity, and equivalence between retrieval strategies.
 
 ## Planned architecture
 

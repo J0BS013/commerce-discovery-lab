@@ -27,4 +27,8 @@ Create one local Git commit at the end of each milestone after its tests and qua
 
 ## M0 acceptance
 
-The README supports a clean local install. The package and console entry point work from the locked environment. Ruff, mypy, and pytest pass, including the installed CLI smoke test with the `tiny` command profile. The same checks are configured in GitHub Actions. All checks run without a service account or a paid dependency.
+The README supports a clean local install. The package and console entry point work from the locked environment. Ruff, mypy, and pytest are configured in GitHub Actions and run without a service account or a paid dependency.
+
+## M1 acceptance
+
+The installed CLI generates a `tiny` snapshot and builds an index from its verified files. The same seed and locked environment reproduce the snapshot. Tests cover foreign keys, event order, temporal boundaries, stock and price filters, Unicode and empty queries, unique IDs, and equality between naive and indexed retrieval.

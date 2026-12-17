@@ -6,7 +6,10 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = [
+    "pyarrow>=20,<27",
+    "tzdata>=2026.6 ; sys_platform == 'win32'",
+]
 
 [project.scripts]
 commerce-lab = "commerce_lab.cli:main"
@@ -18,6 +21,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "mypy>=1.15,<2",
+    "pyarrow-stubs>=26.0.1.20261216",
     "pytest>=8.3,<10",
     "ruff>=0.11,<1",
 ]
