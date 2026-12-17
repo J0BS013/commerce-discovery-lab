@@ -9,16 +9,22 @@ jobs:
   checks:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            uv-checksum: aed32e5d7f83da8d91dc5cd266791282eb2c4d0393ae825d26786d1cf72ac55c
+          - os: windows-latest
+            uv-checksum: 36f0b1614657755db8782842a627bc56f293a6275cfc5d14fa2d62b215646a55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.17"
           require-checksums: true
-      - run: uv sync --locked
-      - run: uv run --locked ruff check .
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked mypy
-      - run: uv run --locked pytest -q
+          checksum: ${{ matrix.uv-checksum }}
+      - run: uv sync --locked --group dbt
+      - run: uv run --locked --group dbt ruff check .
+      - run: uv run --locked --group dbt ruff format --check .
+      - run: uv run --locked --group dbt mypy
+      - run: uv run --locked --group dbt pytest -q -rA

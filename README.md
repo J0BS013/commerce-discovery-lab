@@ -1,5 +1,7 @@
 # Commerce Discovery Lab
 
+[![CI](https://github.com/J0BS013/commerce-discovery-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/J0BS013/commerce-discovery-lab/actions/workflows/ci.yml)
+
 Commerce Discovery Lab is a portfolio project about how data structures and ranking strategies affect product discovery. The planned lab uses synthetic e-commerce data to compare result relevance, runtime, and product metrics.
 
 The MVP includes a local FastAPI service and Streamlit demo for discovery, offline ranking evaluation, computational benchmarks, and product analytics. Demo interactions are stored separately from the synthetic training snapshot.
