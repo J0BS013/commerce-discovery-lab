@@ -7,9 +7,10 @@ from pathlib import Path
 import pyarrow.parquet as pq
 
 from commerce_lab.data.manifest import validate_snapshot
-from commerce_lab.data.profiles import VALIDATION_START
+from commerce_lab.data.profiles import VALIDATION_START, WINDOW_START
 from commerce_lab.domain.models import Product
 from commerce_lab.engine.autocomplete import Autocomplete
+from commerce_lab.engine.recommendations import RecommendationEngine
 from commerce_lab.engine.search import SearchEngine
 from commerce_lab.engine.service import SearchIndex
 
@@ -52,3 +53,36 @@ def load_search_index(directory: Path, profile: str, seed: int) -> SearchIndex:
         engine.normalize_query,
     )
     return SearchIndex(f"search-v2-{manifest['dataset_version']}", engine, autocomplete)
+
+
+def read_training_baskets(directory: Path) -> Iterator[tuple[str, ...]]:
+    """Deduplicate synthetic purchase lines by order and exclude incomplete training orders."""
+    baskets: dict[str, dict[str, None] | None] = {}
+    columns = ["timestamp", "event_type", "product_id", "source", "order_id"]
+    with pq.ParquetFile(directory / "events.parquet") as parquet:
+        for batch in parquet.iter_batches(columns=columns):
+            for row in batch.to_pylist():
+                if row["event_type"] != "purchase" or row["source"] != "synthetic":
+                    continue
+                order_id, product_id = row["order_id"], row["product_id"]
+                if not order_id or not product_id:
+                    raise ValueError(
+                        "Synthetic purchase requires an order ID and product ID"
+                    )
+                if not WINDOW_START <= row["timestamp"] < VALIDATION_START:
+                    baskets[order_id] = None
+                    continue
+                basket = baskets.setdefault(order_id, {})
+                if basket is not None:
+                    basket[product_id] = None
+    yield from (tuple(basket) for basket in baskets.values() if basket)
+
+
+def load_recommendation_engine(
+    directory: Path, profile: str, seed: int
+) -> RecommendationEngine:
+    """Fit the recommender from verified products and pre-validation purchase baskets."""
+    validate_snapshot(directory, profile, seed)
+    return RecommendationEngine(
+        read_products(directory), read_training_baskets(directory)
+    )

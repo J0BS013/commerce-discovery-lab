@@ -6,6 +6,7 @@ import sysconfig
 from pathlib import Path
 
 from commerce_lab.data.manifest import snapshot_path, validate_snapshot
+from commerce_lab.data.repository import read_training_baskets
 
 
 def test_installed_cli_smoke_with_tiny_profile(tmp_path: Path) -> None:
@@ -89,3 +90,30 @@ def test_installed_cli_smoke_with_tiny_profile(tmp_path: Path) -> None:
     suggestions = json.loads(complete.stdout)["suggestions"]
     assert any(item["term"] == "wireless headphones" for item in suggestions)
     assert all(item["term"].startswith("wire") for item in suggestions)
+
+    anchor, companion, *_ = next(
+        basket for basket in read_training_baskets(directory) if len(basket) >= 2
+    )
+    recommendations = subprocess.run(
+        [executable, "recommend", anchor, "--profile", "tiny", "--limit", "10"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    related = json.loads(recommendations.stdout)
+    assert related["strategy_id"] == "cooccurrence_v1"
+    ids = [hit["product_id"] for hit in related["hits"]]
+    assert companion in ids
+    assert anchor not in ids
+    assert len(ids) == len(set(ids))
+
+    unknown = subprocess.run(
+        [executable, "recommend", "missing", "--profile", "tiny"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert unknown.returncode == 2
+    assert "Unknown product ID: missing" in unknown.stderr

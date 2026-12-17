@@ -12,13 +12,14 @@ from commerce_lab.data.manifest import (
     snapshot_path,
 )
 from commerce_lab.data.profiles import PROFILES
-from commerce_lab.data.repository import load_search_index
+from commerce_lab.data.repository import load_recommendation_engine, load_search_index
 from commerce_lab.engine.filters import SearchFilters
+from commerce_lab.engine.recommendations import UnknownProductError
 from commerce_lab.engine.service import SearchService
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run local data and retrieval workflows."""
+    """Run local data, search, and recommendation workflows."""
     parser = argparse.ArgumentParser(
         prog="commerce-lab",
         description="Commerce Discovery Lab command-line interface.",
@@ -30,13 +31,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("build-index", "Build the retrieval index"),
         ("search", "Rank products by BM25"),
         ("autocomplete", "Suggest catalog terms and training queries"),
+        ("recommend", "Recommend products from training purchase baskets"),
         ("evaluate", "Evaluate offline ranking quality"),
         ("benchmark", "Measure algorithm performance"),
         ("analytics-refresh", "Refresh local analytical models"),
     ):
         command = commands.add_parser(name, help=description, description=description)
         command.add_argument("--profile", choices=tuple(PROFILES), default="demo")
-        if name in ("generate", "build-index", "search", "autocomplete"):
+        if name in ("generate", "build-index", "search", "autocomplete", "recommend"):
             command.add_argument("--seed", type=int, default=42)
             command.add_argument("--data-root", type=Path, default=DEFAULT_DATA_ROOT)
         if name in ("search", "autocomplete"):
@@ -44,6 +46,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "text", metavar="QUERY" if name == "search" else "PREFIX"
             )
             command.add_argument("--limit", type=int, default=10)
+        if name == "recommend":
+            command.add_argument("product_id")
+            command.add_argument("--limit", type=int, default=10)
+            command.add_argument(
+                "--strategy",
+                choices=("cooccurrence_v1", "category_popularity_v1"),
+                default="cooccurrence_v1",
+            )
         if name == "search":
             command.add_argument("--category", action="append", default=[])
             command.add_argument("--min-price-cents", type=int)
@@ -63,12 +73,26 @@ def main(argv: Sequence[str] | None = None) -> int:
             directory = generate_snapshot(args.profile, args.seed, args.data_root)
             print(f"Synthetic snapshot: {directory}")
             return 0
-        if args.command in ("build-index", "search", "autocomplete"):
+        if args.command in ("build-index", "search", "autocomplete", "recommend"):
             directory = snapshot_path(args.data_root, args.profile, args.seed)
             if not directory.is_dir():
-                parser.error(
-                    f"Snapshot missing at {directory}. Run generate with the same options."
+                previous = snapshot_path(
+                    args.data_root, args.profile, args.seed, generator_version=1
                 )
+                if not previous.is_dir():
+                    parser.error(
+                        f"Snapshot missing at {directory}. Run generate with the same options."
+                    )
+                directory = previous
+            if args.command == "recommend":
+                recommender = load_recommendation_engine(
+                    directory, args.profile, args.seed
+                )
+                recommendations = recommender.recommend(
+                    args.product_id, strategy=args.strategy, limit=args.limit
+                )
+                print(json.dumps(asdict(recommendations), allow_nan=False))
+                return 0
             index = load_search_index(directory, args.profile, args.seed)
             if args.command == "build-index":
                 engine = index.engine
@@ -93,6 +117,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = service.rank(args.text, filters, limit=args.limit)
             print(json.dumps(asdict(result), allow_nan=False))
             return 0
+    except UnknownProductError as error:
+        parser.error(f"Unknown product ID: {error}")
     except (OSError, ValueError) as error:
         parser.error(str(error))
-    parser.error(f"'{args.command}' is not implemented in Milestone M2")
+    parser.error(f"'{args.command}' is not implemented in Milestone M3")

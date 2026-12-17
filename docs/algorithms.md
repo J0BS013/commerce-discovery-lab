@@ -26,3 +26,13 @@ Trie insertion and prefix lookup take expected O(P) time for P input characters.
 The in-process cache uses a hash map and doubly linked list. Reads and writes move an entry to the most-recent end and evict from the least-recent end when full. Lookup and updates take expected O(1) time, with hash-map worst-case O(c) for capacity c. The service retains at most c result sets, each capped by the search limit. A capacity of zero disables storage.
 
 The cache key includes the snapshot's index version, normalized query, filters, limit, and strategy. The service serializes lookup, insertion, and index replacement with a lock. Scoring runs outside the lock on the index captured at the start of the request. In-flight requests can finish against that version, and their results enter the cache only if the captured index is still active. Replacing the index clears the cache.
+
+## Recommendation graph and category baseline
+
+The repository groups synthetic purchase lines by order ID. Every line of a training order must fall in the half-open interval from the observation start to the validation cutoff. An order spanning a cutoff contributes neither edges nor popularity. Each product contributes at most once per order.
+
+The graph keeps the first 50 distinct known product IDs in purchase-row order for each basket. Each unordered pair increments both adjacency directions once. This produces a positive integer score per edge, with no self-loops. The same capped baskets supply each product's purchase count, including products bought alone. Category lists sort once by descending purchase count and then ascending ID. In-stock products with no training purchases have a count of zero.
+
+At request time the graph excludes out-of-stock neighbors before Top-K selection. It fills remaining slots from category popularity, excluding the anchor and every product already selected. The graph may suggest another category if the products share a training order. Category fallback is labeled separately and stays in the anchor's category.
+
+For a basket with u retained distinct items, pair generation takes expected O(u²) time. A graph with p observed products and e distinct undirected edges retains O(p + e) entries plus up to n catalog records for n products. Category list preparation takes at most O(n log n) time. For an item with d graph neighbors, eligibility scanning takes O(d) expected time and bounded heap selection takes O(d log(k + 1)) for limit k. The snapshot reader groups purchase rows in memory across Parquet batches to detect orders crossing the cutoff. The basket cap bounds graph pair generation, while input grouping uses space proportional to the distinct training order lines and tracked order IDs.

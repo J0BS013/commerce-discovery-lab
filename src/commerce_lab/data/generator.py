@@ -142,18 +142,30 @@ def _write_activity(directory: Path, size: Profile, rng: random.Random) -> None:
             query = rng.choice(_QUERY_TEXTS)
             candidates = pools[query]
             shown = rng.sample(candidates, min(5, len(candidates)))
+            remaining_in_split = cuts[bisect_right(cuts, event_number)] - event_number
             depth = min(
                 rng.choices((1, 2, 3, 4), weights=(50, 30, 12, 8))[0] if shown else 1,
-                cuts[bisect_right(cuts, event_number)] - event_number,
+                remaining_in_split,
             )
+            primary = min(shown) if shown else None
+            items = [primary]
+            if depth == len(_FUNNEL) and len(shown) > 1 and remaining_in_split >= 7:
+                if rng.random() < 0.5:
+                    items.append(
+                        rng.choice([item for item in shown if item != primary])
+                    )
+            activity = [("search", None)] + [
+                (event_type, item_id)
+                for event_type in _FUNNEL[1:depth]
+                for item_id in items
+            ]
             started_at = WINDOW_START + event_number * step
-            clicked = min(shown) if depth > 1 else None
             buffers["sessions"].append(
                 {
                     "session_id": session_id,
                     "user_id": user_id,
                     "started_at": started_at,
-                    "ended_at": started_at + (depth - 1) * step,
+                    "ended_at": started_at + (len(activity) - 1) * step,
                 }
             )
             buffers["queries"].append(
@@ -180,7 +192,7 @@ def _write_activity(directory: Path, size: Profile, rng: random.Random) -> None:
                         "shown_at": started_at,
                     }
                 )
-            for offset, event_type in enumerate(_FUNNEL[:depth]):
+            for offset, (event_type, item_id) in enumerate(activity):
                 purchase = event_type == "purchase"
                 buffers["events"].append(
                     {
@@ -190,11 +202,11 @@ def _write_activity(directory: Path, size: Profile, rng: random.Random) -> None:
                         "session_id": session_id,
                         "user_id": user_id,
                         "query_id": query_id,
-                        "product_id": clicked if offset else None,
+                        "product_id": item_id,
                         "source": "synthetic",
                         "order_id": f"o_{session_number:07d}" if purchase else None,
-                        "amount_cents": prices[clicked]
-                        if purchase and clicked is not None
+                        "amount_cents": prices[item_id]
+                        if purchase and item_id is not None
                         else None,
                     }
                 )

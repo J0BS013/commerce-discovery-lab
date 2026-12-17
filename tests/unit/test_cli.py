@@ -10,6 +10,7 @@ def test_no_command_shows_help(capsys: pytest.CaptureFixture[str]) -> None:
     for command in (
         "generate",
         "build-index",
+        "recommend",
         "evaluate",
         "benchmark",
         "analytics-refresh",

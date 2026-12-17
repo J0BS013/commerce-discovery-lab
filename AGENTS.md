@@ -36,3 +36,7 @@ The installed CLI generates a `tiny` snapshot and builds an index from its verif
 ## M2 acceptance
 
 The installed CLI ranks products and suggests terms from a verified `tiny` snapshot. BM25 scores match a hand-calculated fixture and remain finite. The bounded heap matches full sorting, including ties and limits of zero or above the input size. Autocomplete uses catalog terms and only training queries. Cache tests cover recency, eviction, index replacement, and requests that overlap a replacement.
+
+## M3 acceptance
+
+The installed CLI returns graph recommendations and a category popularity baseline from a verified `tiny` snapshot. Tests cover symmetric edges, deduplicated purchase lines, the basket cap, stock filtering, fallback and cold start, unknown anchors, and exclusion of purchases at or after the validation cutoff. Orders crossing the cutoff are excluded from both popularity and graph weights.

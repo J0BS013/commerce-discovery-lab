@@ -16,14 +16,16 @@ from commerce_lab.data.profiles import (
 )
 
 SCHEMA_VERSION = 1
-GENERATOR_VERSION = 1
+GENERATOR_VERSION = 2
 DEFAULT_DATA_ROOT = Path("data")
 
 
-def snapshot_path(root: Path, profile: str, seed: int) -> Path:
+def snapshot_path(
+    root: Path, profile: str, seed: int, *, generator_version: int = GENERATOR_VERSION
+) -> Path:
     if profile not in PROFILES:
         raise ValueError(f"Unknown dataset profile: {profile}")
-    return root / profile / f"seed-{seed}-s{SCHEMA_VERSION}-g{GENERATOR_VERSION}"
+    return root / profile / f"seed-{seed}-s{SCHEMA_VERSION}-g{generator_version}"
 
 
 def file_hash(path: Path) -> str:
@@ -31,7 +33,13 @@ def file_hash(path: Path) -> str:
         return file_digest(source, "sha256").hexdigest()
 
 
-def manifest_for(directory: Path, profile: str, seed: int) -> dict[str, object]:
+def manifest_for(
+    directory: Path,
+    profile: str,
+    seed: int,
+    *,
+    generator_version: int = GENERATOR_VERSION,
+) -> dict[str, object]:
     """Describe the actual files and derive the version from canonical metadata."""
     files = {}
     for table, schema in SCHEMAS.items():
@@ -48,7 +56,7 @@ def manifest_for(directory: Path, profile: str, seed: int) -> dict[str, object]:
         "profile": profile,
         "seed": seed,
         "schema_version": SCHEMA_VERSION,
-        "generator_version": GENERATOR_VERSION,
+        "generator_version": generator_version,
         "window_start": WINDOW_START.isoformat(),
         "validation_start": VALIDATION_START.isoformat(),
         "test_start": TEST_START.isoformat(),
@@ -64,7 +72,10 @@ def manifest_for(directory: Path, profile: str, seed: int) -> dict[str, object]:
 def validate_snapshot(directory: Path, profile: str, seed: int) -> dict[str, object]:
     """Reject snapshots whose tracked contents differ from their manifest."""
     stored = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
-    actual = manifest_for(directory, profile, seed)
+    version = stored.get("generator_version") if isinstance(stored, dict) else None
+    if type(version) is not int or not 1 <= version <= GENERATOR_VERSION:
+        raise ValueError(f"Unsupported generator version in {directory}")
+    actual = manifest_for(directory, profile, seed, generator_version=version)
     if stored != actual:
         raise ValueError(f"Snapshot manifest does not match files in {directory}")
     return actual
