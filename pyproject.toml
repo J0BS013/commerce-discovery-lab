@@ -7,8 +7,14 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
+    "fastapi>=0.115,<1",
+    "filelock>=3.16,<4",
+    "httpx>=0.28,<1",
     "pyarrow>=20,<27",
+    "pydantic>=2.10,<3",
+    "streamlit>=1.50,<2",
     "tzdata>=2026.6 ; sys_platform == 'win32'",
+    "uvicorn>=0.34,<1",
 ]
 
 [project.scripts]
@@ -20,6 +26,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.1",
     "mypy>=1.15,<2",
     "pyarrow-stubs>=26.0.1.20261216",
     "pytest>=8.3,<10",
@@ -41,5 +48,5 @@ select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src", "tests"]
+files = ["src", "tests", "dashboard"]
 strict = true

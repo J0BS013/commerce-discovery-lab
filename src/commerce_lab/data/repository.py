@@ -1,7 +1,8 @@
 """Parquet-backed product snapshot reader for the pure Python engine."""
 
 import json
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -46,13 +47,27 @@ def read_training_queries(directory: Path) -> Iterator[str]:
 def load_search_index(directory: Path, profile: str, seed: int) -> SearchIndex:
     """Verify the snapshot, then prepare both lexical and autocomplete indexes."""
     manifest = validate_snapshot(directory, profile, seed)
-    engine = SearchEngine(read_products(directory))
+    counts: Counter[str] = Counter()
+    for basket in read_training_baskets(directory):
+        counts.update(basket)
+    return prepare_search_index(
+        directory, str(manifest["dataset_version"]), read_products(directory), counts
+    )
+
+
+def prepare_search_index(
+    directory: Path,
+    dataset_version: str,
+    products: Iterable[Product],
+    purchase_counts: Mapping[str, int],
+) -> SearchIndex:
+    engine = SearchEngine(products, purchase_counts=purchase_counts)
     autocomplete = Autocomplete(
         engine.document_frequencies(),
         read_training_queries(directory),
         engine.normalize_query,
     )
-    return SearchIndex(f"search-v2-{manifest['dataset_version']}", engine, autocomplete)
+    return SearchIndex(f"search-v4-{dataset_version}", engine, autocomplete)
 
 
 def read_training_baskets(directory: Path) -> Iterator[tuple[str, ...]]:

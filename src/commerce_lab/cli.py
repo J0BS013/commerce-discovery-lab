@@ -9,7 +9,7 @@ from pathlib import Path
 from commerce_lab.data.generator import generate_snapshot
 from commerce_lab.data.manifest import (
     DEFAULT_DATA_ROOT,
-    snapshot_path,
+    resolve_snapshot_path,
 )
 from commerce_lab.data.profiles import PROFILES
 from commerce_lab.data.repository import load_recommendation_engine, load_search_index
@@ -74,16 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Synthetic snapshot: {directory}")
             return 0
         if args.command in ("build-index", "search", "autocomplete", "recommend"):
-            directory = snapshot_path(args.data_root, args.profile, args.seed)
-            if not directory.is_dir():
-                previous = snapshot_path(
-                    args.data_root, args.profile, args.seed, generator_version=1
-                )
-                if not previous.is_dir():
-                    parser.error(
-                        f"Snapshot missing at {directory}. Run generate with the same options."
-                    )
-                directory = previous
+            directory = resolve_snapshot_path(args.data_root, args.profile, args.seed)
             if args.command == "recommend":
                 recommender = load_recommendation_engine(
                     directory, args.profile, args.seed

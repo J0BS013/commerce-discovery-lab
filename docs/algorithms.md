@@ -27,6 +27,12 @@ The in-process cache uses a hash map and doubly linked list. Reads and writes mo
 
 The cache key includes the snapshot's index version, normalized query, filters, limit, and strategy. The service serializes lookup, insertion, and index replacement with a lock. Scoring runs outside the lock on the index captured at the start of the request. In-flight requests can finish against that version, and their results enter the cache only if the captured index is still active. Replacing the index clears the cache.
 
+## Purchase popularity and hybrid ranking
+
+The popularity baseline ranks eligible lexical candidates using the number of distinct pre-validation purchase baskets containing each product. Counts are transformed with `log1p` and divided by the maximum transformed count frozen at snapshot load. Missing counts contribute zero. These counts use complete training baskets, while the recommendation graph below caps each basket for pair generation.
+
+The hybrid score combines 80% per-query min-max normalized BM25 and 20% normalized purchase popularity. A component that is constant across eligible products contributes zero and is identified in the response. Empty candidates return an empty result. These weights are fixed for the demo. Evaluation and tuning belong to later milestones.
+
 ## Recommendation graph and category baseline
 
 The repository groups synthetic purchase lines by order ID. Every line of a training order must fall in the half-open interval from the observation start to the validation cutoff. An order spanning a cutoff contributes neither edges nor popularity. Each product contributes at most once per order.

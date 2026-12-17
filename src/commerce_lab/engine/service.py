@@ -5,7 +5,12 @@ from threading import Lock
 
 from commerce_lab.engine.autocomplete import Autocomplete, Suggestion
 from commerce_lab.engine.filters import SearchFilters
-from commerce_lab.engine.search import LEXICAL_STRATEGY_ID, RankedResult, SearchEngine
+from commerce_lab.engine.search import (
+    LEXICAL_STRATEGY_ID,
+    RankedResult,
+    SearchEngine,
+    SearchStrategy,
+)
 from commerce_lab.structures.lru import LRUCache
 
 _NO_FILTERS = SearchFilters()
@@ -40,18 +45,23 @@ class SearchService:
             self._cache.invalidate()
 
     def rank(
-        self, query: str, filters: SearchFilters = _NO_FILTERS, *, limit: int = 10
+        self,
+        query: str,
+        filters: SearchFilters = _NO_FILTERS,
+        *,
+        limit: int = 10,
+        strategy: SearchStrategy = LEXICAL_STRATEGY_ID,
     ) -> VersionedRanking:
         with self._lock:
             index = self._index
         normalized = index.engine.normalize_query(query)
-        key = (index.version, normalized, filters, limit, LEXICAL_STRATEGY_ID)
+        key = (index.version, normalized, filters, limit, strategy)
         with self._lock:
             if self._index is index:
                 cached = self._cache.get(key)
                 if cached is not None:
                     return VersionedRanking(index.version, cached)
-        result = index.engine.rank(query, filters, limit=limit)
+        result = index.engine.rank(query, filters, limit=limit, strategy=strategy)
         with self._lock:
             if self._index is index:
                 self._cache.put(key, result)

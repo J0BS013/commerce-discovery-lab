@@ -28,6 +28,19 @@ def snapshot_path(
     return root / profile / f"seed-{seed}-s{SCHEMA_VERSION}-g{generator_version}"
 
 
+def resolve_snapshot_path(root: Path, profile: str, seed: int) -> Path:
+    """Prefer the current snapshot, with compatibility for generator-v1 data."""
+    current = snapshot_path(root, profile, seed)
+    if current.is_dir():
+        return current
+    previous = snapshot_path(root, profile, seed, generator_version=1)
+    if previous.is_dir():
+        return previous
+    raise FileNotFoundError(
+        f"Snapshot missing at {current}. Run generate with the same options."
+    )
+
+
 def file_hash(path: Path) -> str:
     with path.open("rb") as source:
         return file_digest(source, "sha256").hexdigest()

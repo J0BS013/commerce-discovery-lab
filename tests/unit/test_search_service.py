@@ -7,7 +7,7 @@ import pytest
 from commerce_lab.domain.models import Product
 from commerce_lab.engine.autocomplete import Autocomplete
 from commerce_lab.engine.filters import SearchFilters
-from commerce_lab.engine.search import RankedResult, SearchEngine
+from commerce_lab.engine.search import RankedResult, SearchEngine, SearchStrategy
 from commerce_lab.engine.service import SearchIndex, SearchService
 
 
@@ -74,10 +74,12 @@ def test_inflight_old_index_does_not_overwrite_new_cache(
     started, resume = Event(), Event()
     original_rank = first.engine.rank
 
-    def paused_rank(query: str, filters: SearchFilters, *, limit: int) -> RankedResult:
+    def paused_rank(
+        query: str, filters: SearchFilters, *, limit: int, strategy: SearchStrategy
+    ) -> RankedResult:
         started.set()
         assert resume.wait(timeout=5)
-        return original_rank(query, filters, limit=limit)
+        return original_rank(query, filters, limit=limit, strategy=strategy)
 
     monkeypatch.setattr(first.engine, "rank", paused_rank)
     with ThreadPoolExecutor(max_workers=1) as executor:

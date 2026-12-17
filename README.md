@@ -2,7 +2,7 @@
 
 Commerce Discovery Lab is a portfolio project about how data structures and ranking strategies affect product discovery. The planned lab uses synthetic e-commerce data to compare result relevance, runtime, and product metrics.
 
-Milestone M3 adds item recommendations from a cooccurrence graph and a category popularity baseline. The lab also supports reproducible synthetic datasets, lexical BM25 ranking, and trie-based autocomplete.
+Milestone M4 exposes the discovery engine through a local FastAPI service and a Streamlit demo. The demo supports autocomplete, lexical and hybrid ranking comparisons, and product recommendations. It records demo interactions separately from the training snapshot.
 
 ## Local setup
 
@@ -12,6 +12,27 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/). From the 
 uv sync --locked
 uv run --locked commerce-lab --help
 ```
+
+## Run the local demo
+
+Generate the synthetic snapshot and start the API from the repository root.
+
+```sh
+uv run --locked commerce-lab generate --profile tiny --seed 42
+uv run --locked uvicorn commerce_lab.api.app:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+Start the demo in a second terminal from the same directory.
+
+```sh
+uv run --locked streamlit run dashboard/app.py --server.address 127.0.0.1
+```
+
+Open [the demo](http://127.0.0.1:8501). In Search Playground, enter `wire` and press Enter to see completions. Enable **Compare lexical and hybrid**, choose a completion, and open a result with **View product**. Related products show their training-order count and indicate category fallback when used.
+
+[Search Playground screenshot](docs/screenshots/search-playground.png) · [Product and recommendations screenshot](docs/screenshots/product-recommendations.png)
+
+The dashboard reads the active snapshot from the API. [API readiness](http://127.0.0.1:8000/health) reports its dataset and index versions, and [OpenAPI docs](http://127.0.0.1:8000/docs) provide interactive requests. The demo appends exposures and actions to `artifacts/demo/events.jsonl`. See the [local API and event log decision](docs/decisions/0002-local-api-and-demo-events.md) for environment variables and log contracts.
 
 ## Generate and search a snapshot
 
@@ -69,9 +90,9 @@ uv run --locked mypy
 uv run --locked pytest -q
 ```
 
-The pytest smoke test runs the installed CLI from outside the repository. It generates a `tiny` snapshot, builds the search indexes, retrieves ranked results, completes a prefix, and retrieves related products. The suite also checks that recommendation training excludes orders outside the training window.
+The pytest suite generates a fresh `tiny` snapshot for CLI and API smoke tests. It also drives the Streamlit widgets through autocomplete, rank comparison, product navigation, and linked clicks. API tests check typed validation, readiness, exposure attribution, and idempotence across concurrent requests and restarts.
 
-## Planned architecture
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -85,4 +106,4 @@ flowchart LR
     Core --> Evaluation
 ```
 
-The package lives in `src/commerce_lab/`, with tests in `tests/`. The future workflows will store snapshots under `data/` and evaluation outputs under `artifacts/`. Both paths are Git-ignored. See the [specification](SPEC.md) and [stack decision](docs/decisions/0001-pure-python-core.md).
+The package lives in `src/commerce_lab/` and the Streamlit entry point lives in `dashboard/`. Local snapshots under `data/` and logs under `artifacts/` are Git-ignored. The offline evaluation, benchmarks, and analytics in the diagram belong to later milestones. See the [specification](SPEC.md) and [stack decision](docs/decisions/0001-pure-python-core.md).

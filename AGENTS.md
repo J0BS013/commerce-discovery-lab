@@ -40,3 +40,7 @@ The installed CLI ranks products and suggests terms from a verified `tiny` snaps
 ## M3 acceptance
 
 The installed CLI returns graph recommendations and a category popularity baseline from a verified `tiny` snapshot. Tests cover symmetric edges, deduplicated purchase lines, the basket cap, stock filtering, fallback and cold start, unknown anchors, and exclusion of purchases at or after the validation cutoff. Orders crossing the cutoff are excluded from both popularity and graph weights.
+
+## M4 acceptance
+
+The loopback API and Streamlit demo use the same verified snapshot. Users can complete a query, compare lexical and hybrid results, open a product, and follow a recommendation. API and dashboard smoke tests cover typed contracts, startup readiness, unique query IDs, linked clicks, and durable event idempotence. Keep canonical exposures and demo events in their dedicated JSONL log. Preserve the training snapshot and omit query text from the demo log.

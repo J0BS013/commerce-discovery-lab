@@ -92,6 +92,28 @@ def test_bm25_tie_breaks_by_id() -> None:
     assert all(math.isfinite(item.score) for item in ranked.hits)
 
 
+def test_hybrid_uses_frozen_popularity_and_zeros_constant_components() -> None:
+    engine = SearchEngine(
+        [
+            _product("a", "wireless"),
+            _product("b", "wireless"),
+            _product("unmatched", "mug"),
+        ],
+        purchase_counts={"b": 3, "unmatched": 15},
+    )
+    popularity = engine.rank("wireless", strategy="popularity_v1")
+    assert [(hit.item_id, hit.score) for hit in popularity.hits] == [
+        ("b", 0.5),
+        ("a", 0.0),
+    ]
+    hybrid = engine.rank("wireless", strategy="hybrid_v1")
+    assert hybrid.zeroed_components == ("lexical_norm",)
+    assert [(hit.item_id, hit.score) for hit in hybrid.hits] == [("b", 0.1), ("a", 0.0)]
+    only = engine.rank("mug", strategy="hybrid_v1")
+    assert only.zeroed_components == ("lexical_norm", "popularity_norm")
+    assert only.hits[0].score == 0
+
+
 def test_heap_matches_full_sort_on_seeded_lists() -> None:
     rng = random.Random(42)
     for size in range(50):
