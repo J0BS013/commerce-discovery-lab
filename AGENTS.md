@@ -44,3 +44,7 @@ The installed CLI returns graph recommendations and a category popularity baseli
 ## M4 acceptance
 
 The loopback API and Streamlit demo use the same verified snapshot. Users can complete a query, compare lexical and hybrid results, open a product, and follow a recommendation. API and dashboard smoke tests cover typed contracts, startup readiness, unique query IDs, linked clicks, and durable event idempotence. Keep canonical exposures and demo events in their dedicated JSONL log. Preserve the training snapshot and omit query text from the demo log.
+
+## M5 acceptance
+
+The `evaluate`, `benchmark`, and `analytics-refresh` commands produce dataset-scoped artifacts consumed by the analytical views. Tests verify manual relevance calculations, temporal exclusions, benchmark equivalence, event deduplication, UTC dimensions, and reconciliation of query, impression, and purchase counts. Keep synthetic activity, demo activity, and offline scores separate. Report benchmark timings and evaluation results from saved runs.

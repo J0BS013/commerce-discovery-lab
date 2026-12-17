@@ -68,6 +68,7 @@ class RecommendationEngine:
         *,
         strategy: RecommendationStrategy = "cooccurrence_v1",
         limit: int = 10,
+        exclude_ids: frozenset[str] = frozenset(),
     ) -> RecommendationResult:
         """Return graph neighbors first, then same-category popularity when needed."""
         if not 1 <= limit <= 50:
@@ -86,11 +87,16 @@ class RecommendationEngine:
                     hit.item_id, hit.score, "shared_training_baskets", strategy
                 )
                 for hit in self._graph.neighbors(
-                    product_id, limit, eligible_ids=self._in_stock
+                    product_id,
+                    limit,
+                    eligible_ids=self._in_stock,
+                    excluded_ids=exclude_ids,
                 )
             )
             rationale = "category_popularity_fallback"
-        excluded = {product_id, *(hit.product_id for hit in neighbors)}
+        excluded = exclude_ids.union(
+            (product_id,), (hit.product_id for hit in neighbors)
+        )
         category_ids = (
             item_id
             for item_id in self._categories.get(product.category, ())

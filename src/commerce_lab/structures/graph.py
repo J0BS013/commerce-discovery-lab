@@ -41,12 +41,18 @@ class CooccurrenceGraph:
         return self._basket_counts[item_id]
 
     def neighbors(
-        self, item_id: str, k: int, *, eligible_ids: Collection[str] | None = None
+        self,
+        item_id: str,
+        k: int,
+        *,
+        eligible_ids: Collection[str] | None = None,
+        excluded_ids: Collection[str] = (),
     ) -> tuple[ScoredItem, ...]:
         """Select eligible neighbors by shared-basket count, breaking ties by ID."""
         scores = (
             ScoredItem(neighbor, count)
             for neighbor, count in self._adjacency.get(item_id, {}).items()
-            if eligible_ids is None or neighbor in eligible_ids
+            if neighbor not in excluded_ids
+            and (eligible_ids is None or neighbor in eligible_ids)
         )
         return TopKSelector.select(scores, k)

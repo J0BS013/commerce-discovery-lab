@@ -6,6 +6,10 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 
+from duckdb import Error as DatabaseError
+from filelock import Timeout
+
+from commerce_lab.analytics.warehouse import refresh_analytics
 from commerce_lab.data.generator import generate_snapshot
 from commerce_lab.data.manifest import (
     DEFAULT_DATA_ROOT,
@@ -16,6 +20,9 @@ from commerce_lab.data.repository import load_recommendation_engine, load_search
 from commerce_lab.engine.filters import SearchFilters
 from commerce_lab.engine.recommendations import UnknownProductError
 from commerce_lab.engine.service import SearchService
+from commerce_lab.evaluation.artifacts import DEFAULT_ARTIFACT_ROOT
+from commerce_lab.evaluation.benchmark import benchmark
+from commerce_lab.evaluation.run import evaluate
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -38,9 +45,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     ):
         command = commands.add_parser(name, help=description, description=description)
         command.add_argument("--profile", choices=tuple(PROFILES), default="demo")
-        if name in ("generate", "build-index", "search", "autocomplete", "recommend"):
-            command.add_argument("--seed", type=int, default=42)
-            command.add_argument("--data-root", type=Path, default=DEFAULT_DATA_ROOT)
+        command.add_argument("--seed", type=int, default=42)
+        command.add_argument("--data-root", type=Path, default=DEFAULT_DATA_ROOT)
+        if name in ("evaluate", "benchmark", "analytics-refresh"):
+            command.add_argument(
+                "--artifact-root", type=Path, default=DEFAULT_ARTIFACT_ROOT
+            )
         if name in ("search", "autocomplete"):
             command.add_argument(
                 "text", metavar="QUERY" if name == "search" else "PREFIX"
@@ -63,6 +73,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             command.add_argument(
                 "--split", choices=("validation", "test"), default="test"
             )
+            command.add_argument("--k", type=int, nargs="+", default=(5, 10))
+        if name == "benchmark":
+            command.add_argument("--probes", type=int, default=100)
+            command.add_argument("--repeats", type=int, default=3)
+            command.add_argument("--k", type=int, default=10)
+        if name == "analytics-refresh":
+            command.add_argument("--event-log", type=Path, action="append")
 
     args = parser.parse_args(argv)
     if args.command is None:
@@ -72,6 +89,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "generate":
             directory = generate_snapshot(args.profile, args.seed, args.data_root)
             print(f"Synthetic snapshot: {directory}")
+            return 0
+        if args.command in ("evaluate", "benchmark", "analytics-refresh"):
+            directory = resolve_snapshot_path(args.data_root, args.profile, args.seed)
+            if args.command == "evaluate":
+                run = evaluate(
+                    directory,
+                    args.profile,
+                    args.seed,
+                    args.split,
+                    tuple(args.k),
+                    args.artifact_root,
+                )
+            elif args.command == "benchmark":
+                run = benchmark(
+                    directory,
+                    args.profile,
+                    args.seed,
+                    args.artifact_root,
+                    probes=args.probes,
+                    repeats=args.repeats,
+                    k=args.k,
+                )
+            else:
+                logs = args.event_log or [args.artifact_root / "demo" / "events.jsonl"]
+                run = refresh_analytics(
+                    directory, args.profile, args.seed, args.artifact_root, logs
+                )
+            print(run)
             return 0
         if args.command in ("build-index", "search", "autocomplete", "recommend"):
             directory = resolve_snapshot_path(args.data_root, args.profile, args.seed)
@@ -110,6 +155,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
     except UnknownProductError as error:
         parser.error(f"Unknown product ID: {error}")
-    except (OSError, ValueError) as error:
+    except (OSError, Timeout, ValueError, DatabaseError) as error:
         parser.error(str(error))
-    parser.error(f"'{args.command}' is not implemented in Milestone M3")
+    parser.error(f"Unknown command: {args.command}")

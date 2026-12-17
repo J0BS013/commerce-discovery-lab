@@ -13,6 +13,18 @@ class Suggestion:
     score: float
 
 
+def term_frequencies(
+    document_frequencies: Iterable[tuple[str, int]],
+    training_queries: Iterable[str],
+    normalize: Callable[[str], str],
+) -> Counter[str]:
+    frequencies: Counter[str] = Counter()
+    for term, count in document_frequencies:
+        frequencies[term] += count
+    frequencies.update(filter(None, map(normalize, training_queries)))
+    return frequencies
+
+
 class Autocomplete:
     """Add catalog document frequency and normalized training query frequency."""
 
@@ -23,10 +35,9 @@ class Autocomplete:
         normalize: Callable[[str], str],
     ) -> None:
         self._normalize = normalize
-        frequencies: Counter[str] = Counter()
-        for term, count in document_frequencies:
-            frequencies[term] += count
-        frequencies.update(filter(None, map(normalize, training_queries)))
+        frequencies = term_frequencies(
+            document_frequencies, training_queries, normalize
+        )
         self._trie = Trie()
         for term, count in frequencies.items():
             self._trie.insert(term, count)

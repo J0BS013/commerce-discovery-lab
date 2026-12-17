@@ -2,6 +2,7 @@
 
 import os
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import TypeVar
 from uuid import uuid4
 
@@ -9,6 +10,11 @@ import httpx
 import streamlit as st
 from pydantic import BaseModel
 
+from commerce_lab.analytics.views import (
+    benchmark_page,
+    product_analytics_page,
+    ranking_page,
+)
 from commerce_lab.api.schemas import (
     AutocompleteResponse,
     ConfigResponse,
@@ -321,15 +327,31 @@ def main() -> None:
             st.rerun()
     page = st.radio(
         "Page",
-        ("Search Playground", "Product & Recommendations"),
+        (
+            "Search Playground",
+            "Product & Recommendations",
+            "Ranking Evaluation",
+            "Performance Benchmarks",
+            "Product Analytics",
+        ),
         horizontal=True,
         label_visibility="collapsed",
         key="page",
     )
     if page == "Search Playground":
         search_page(config)
-    else:
+    elif page == "Product & Recommendations":
         product_page(config)
+    else:
+        artifact_root = Path(os.getenv("COMMERCE_ARTIFACT_ROOT", "artifacts"))
+        if page == "Ranking Evaluation":
+            ranking_page(artifact_root, config.dataset_version, config.profile)
+        elif page == "Performance Benchmarks":
+            benchmark_page(artifact_root, config.profile)
+        else:
+            product_analytics_page(
+                artifact_root, config.dataset_version, config.profile
+            )
 
 
 if __name__ == "__main__":

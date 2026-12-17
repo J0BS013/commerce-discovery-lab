@@ -2,7 +2,7 @@
 
 Commerce Discovery Lab is a portfolio project about how data structures and ranking strategies affect product discovery. The planned lab uses synthetic e-commerce data to compare result relevance, runtime, and product metrics.
 
-Milestone M4 exposes the discovery engine through a local FastAPI service and a Streamlit demo. The demo supports autocomplete, lexical and hybrid ranking comparisons, and product recommendations. It records demo interactions separately from the training snapshot.
+The MVP includes a local FastAPI service and Streamlit demo for discovery, offline ranking evaluation, computational benchmarks, and product analytics. Demo interactions are stored separately from the synthetic training snapshot.
 
 ## Local setup
 
@@ -33,6 +33,37 @@ Open [the demo](http://127.0.0.1:8501). In Search Playground, enter `wire` and p
 [Search Playground screenshot](docs/screenshots/search-playground.png) · [Product and recommendations screenshot](docs/screenshots/product-recommendations.png)
 
 The dashboard reads the active snapshot from the API. [API readiness](http://127.0.0.1:8000/health) reports its dataset and index versions, and [OpenAPI docs](http://127.0.0.1:8000/docs) provide interactive requests. The demo appends exposures and actions to `artifacts/demo/events.jsonl`. See the [local API and event log decision](docs/decisions/0002-local-api-and-demo-events.md) for environment variables and log contracts.
+
+## Reproduce evaluation and analytics
+
+```sh
+uv run --locked commerce-lab generate --profile tiny --seed 42
+uv run --locked commerce-lab evaluate --profile tiny --split validation
+uv run --locked commerce-lab evaluate --profile tiny --split test
+uv run --locked commerce-lab benchmark --profile tiny
+uv run --locked commerce-lab analytics-refresh --profile tiny
+```
+
+Use `--profile demo` on all commands for the 10,000-product snapshot. If the API is running, restart it with `COMMERCE_PROFILE=demo` to show those evaluation and product analytics artifacts. Use `--artifact-root` to change the CLI output directory and set `COMMERCE_ARTIFACT_ROOT` to that path when starting Streamlit. Rerun `analytics-refresh` after generating demo interactions. Use `--event-log` once per log to include events from custom API instances.
+
+Artifacts are grouped by dataset version under `artifacts/runs/`. Evaluation runs contain a JSON report and Parquet judgments. Benchmark runs contain JSON timing, allocation, hardware, and equivalence results. The refresh materializes the DuckDB warehouse and its rejection table for that dataset version.
+
+[Ranking Evaluation screenshot](docs/screenshots/ranking-evaluation.png) · [Performance Benchmarks screenshot](docs/screenshots/performance-benchmarks.png) · [Product Analytics screenshot](docs/screenshots/product-analytics.png)
+
+### Local results
+
+The held-out test contained 11 distinct query templates in both profiles, including one with no relevant products and two returning zero results. On the `tiny` test, lexical and hybrid each measured **0.900 NDCG@10**. Purchase popularity measured **0.790**. Each recommendation strategy found a held-out item in **1 of 7** eligible `tiny` sessions at K=10. On the `demo` test, neither strategy found a held-out item in its first 10 recommendations across **577** eligible sessions.
+
+The table reports warm p95 latency on the local Windows host with Python 3.11.18 and 12 logical CPUs. Each demo series used 100 probes per repeat and two repeats. The compared outputs passed equivalence checks. Timings depend on the workload and host.
+
+| Demo operation | Baseline p95 | Comparison p95 |
+| --- | ---: | ---: |
+| Retrieval | Naive 205.274 ms | Inverted index 2.089 ms |
+| Top-K | Full sort 3.302 ms | Heap 6.263 ms |
+| Autocomplete | Term scan 0.109 ms | Trie 0.014 ms |
+| Repeated ranking | Cache off 9.520 ms | LRU 0.008 ms |
+
+The heap used about 1 KiB of peak Python allocation in its untimed pass while the full sort used about 908 KiB. These measurements describe allocations during requests with prebuilt inputs. The synthetic catalog repeats a small set of product types, simulated exposures favor some items, and the test templates recur across time windows. See the [evaluation protocol](docs/evaluation_protocol.md) and [warehouse model](docs/analytics.md) for denominators and limitations.
 
 ## Generate and search a snapshot
 
@@ -90,7 +121,7 @@ uv run --locked mypy
 uv run --locked pytest -q
 ```
 
-The pytest suite generates a fresh `tiny` snapshot for CLI and API smoke tests. It also drives the Streamlit widgets through autocomplete, rank comparison, product navigation, and linked clicks. API tests check typed validation, readiness, exposure attribution, and idempotence across concurrent requests and restarts.
+The pytest suite generates fresh `tiny` snapshots for CLI and API smoke tests. It drives Streamlit through autocomplete, rank comparison, product navigation, linked clicks, and the analytical views. Tests check ranking formulas, benchmark equivalence, time cutoffs, and reconciliation of warehouse counts and revenue.
 
 ## Architecture
 
@@ -102,8 +133,9 @@ flowchart LR
     API --> UI["Streamlit"]
     API --> Events["Local event log"]
     Events --> Analytics["DuckDB analytics"]
+    Snapshots --> Analytics
     Snapshots --> Evaluation["Offline evaluation and benchmarks"]
     Core --> Evaluation
 ```
 
-The package lives in `src/commerce_lab/` and the Streamlit entry point lives in `dashboard/`. Local snapshots under `data/` and logs under `artifacts/` are Git-ignored. The offline evaluation, benchmarks, and analytics in the diagram belong to later milestones. See the [specification](SPEC.md) and [stack decision](docs/decisions/0001-pure-python-core.md).
+The package lives in `src/commerce_lab/` and the Streamlit entry point lives in `dashboard/`. Local snapshots under `data/` and outputs under `artifacts/` are Git-ignored. See the [specification](SPEC.md) and [stack decision](docs/decisions/0001-pure-python-core.md).
